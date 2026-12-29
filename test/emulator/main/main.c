@@ -47,7 +47,7 @@ static void ethernet(void)
     eth_mac_config_t mac = ETH_MAC_DEFAULT_CONFIG();
     eth_phy_config_t phy = ETH_PHY_DEFAULT_CONFIG();
     phy.autonego_timeout_ms = 100;
-#if ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(5, 4, 0)
+#if ESP_IDF_VERSION_MAJOR >= 6
     esp_eth_config_t config = ETH_DEFAULT_CONFIG(esp_eth_mac_new_openeth(&mac), esp_eth_phy_new_generic(&phy));
 #else
     esp_eth_config_t config = ETH_DEFAULT_CONFIG(esp_eth_mac_new_openeth(&mac), esp_eth_phy_new_dp83848(&phy));

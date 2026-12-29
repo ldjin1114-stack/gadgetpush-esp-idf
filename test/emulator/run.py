@@ -74,14 +74,13 @@ class Board:
             data = images[version] if name == "emulator.bin" else (BUILD / name).read_bytes()
             flash[int(offset, 16):int(offset, 16) + len(data)] = data
         FLASH.write_bytes(flash)
-        family = "riscv32" if CHIP == "esp32c3" else "xtensa"
+        machine, fuses = emulated_chip()
         self.command = [
-            f"qemu-system-{family}", "-M", CHIP, "-display", "none", "-monitor", "none", "-serial", "stdio",
+            "qemu-system-riscv32" if CHIP == "esp32c3" else "qemu-system-xtensa", *machine,
             "-drive", f"file={FLASH},if=mtd,format=raw",
             "-global", f"driver=timer.{CHIP}.timg,property=wdt_disable,value=true",
-            "-nic", "user,model=open_eth",
+            "-nic", "user,model=open_eth", "-nographic", "-serial", "mon:stdio",
         ]
-        fuses = efuses()
         if fuses:
             EFUSE.write_bytes(fuses)
             self.command += ["-drive", f"file={EFUSE},if=none,format=raw,id=efuse",
@@ -89,7 +88,7 @@ class Board:
         self.lines, self.seen, self.process = [], 0, None
 
     def on(self):
-        self.process = subprocess.Popen(self.command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+        self.process = subprocess.Popen(self.command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                         stderr=subprocess.STDOUT)
         threading.Thread(target=self._read, args=(self.process,), daemon=True).start()
 
@@ -119,14 +118,14 @@ class Board:
         raise SystemExit(f"FAILED: the board did not print '{text}' within {seconds} s")
 
 
-def efuses():
-    """The chip revision and the like, as ESP-IDF sets them for its own emulator command. Before 5.3 it had none."""
+def emulated_chip():
+    """What ESP-IDF uses for its own command, idf.py qemu: the machine, and the fuses with the chip revision."""
     sys.path.insert(0, os.path.join(os.environ["IDF_PATH"], "tools"))
     try:
         from idf_py_actions.qemu_ext import QEMU_TARGETS
-    except ImportError:
-        return None
-    return QEMU_TARGETS[CHIP].default_efuse
+    except ImportError:   # before 5.3
+        return ["-M", CHIP, "-m", "4M"], None
+    return QEMU_TARGETS[CHIP].qemu_args.split(), QEMU_TARGETS[CHIP].default_efuse
 
 
 def idf(*arguments):
