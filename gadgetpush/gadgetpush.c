@@ -157,6 +157,11 @@ static bool check(void)
     s_status = 0;
     s_reason[0] = '\0';
     esp_err_t err = esp_https_ota_begin(&config, &ota);
+    if (err == ESP_OK && esp_https_ota_get_status_code(ota) == 304) {   // before ESP-IDF 5.5 this was no error
+        esp_https_ota_abort(ota);
+        s_status = 304;
+        err = ESP_FAIL;
+    }
     bool answered = err == ESP_OK || s_status == 304;
 
     if (answered && s_on_trial) {

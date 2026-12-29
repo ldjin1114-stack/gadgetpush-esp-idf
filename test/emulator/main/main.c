@@ -15,7 +15,6 @@
 #include "esp_event.h"
 #include "esp_idf_version.h"
 #include "esp_netif.h"
-#include "esp_system.h"
 #include "gadgetpush.h"
 
 // 10.0.2.2 is the computer the emulator runs on
@@ -39,14 +38,6 @@ static void before_install(void)
     puts("BEFORE INSTALLATION");
 }
 
-static esp_eth_handle_t eth;
-
-// A real chip resets its network hardware when it restarts. The emulated one goes on, and disturbs the next start.
-static void stop_ethernet(void)
-{
-    esp_eth_stop(eth);
-}
-
 static void ethernet(void)
 {
     ESP_ERROR_CHECK(esp_netif_init());
@@ -61,8 +52,8 @@ static void ethernet(void)
 #else
     esp_eth_config_t config = ETH_DEFAULT_CONFIG(esp_eth_mac_new_openeth(&mac), esp_eth_phy_new_dp83848(&phy));
 #endif
+    esp_eth_handle_t eth;
     ESP_ERROR_CHECK(esp_eth_driver_install(&config, &eth));
-    ESP_ERROR_CHECK(esp_register_shutdown_handler(stop_ethernet));
     ESP_ERROR_CHECK(esp_netif_attach(netif, esp_eth_new_netif_glue(eth)));
     ESP_ERROR_CHECK(esp_eth_start(eth));
 }

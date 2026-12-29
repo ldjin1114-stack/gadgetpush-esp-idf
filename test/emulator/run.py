@@ -28,6 +28,7 @@ VERSIONS = {"1.0.0": "GOOD", "1.1.0": "GOOD", "1.2.0": "CRASHES", "1.3.0": "LOST
 images = {}          # version: the .bin file
 asked = []           # what the board said at each check
 offer = None         # the version that the server has for the board
+refuse = None        # an HTTP status: the server answers with nothing but that
 halfway = None       # an Event: the server stops in the middle of the file, and tells it here
 
 
@@ -40,6 +41,9 @@ class Server(BaseHTTPRequestHandler):
         said = {name: value[0] for name, value in parse_qs(urlsplit(self.path).query).items()}
         said["sha"] = self.headers.get("x-ESP32-sketch-sha256", "")
         asked.append(said)
+        if refuse:
+            self.send_error(refuse)
+            return
         reason = ("no_release" if offer is None else "current" if said["sha"] == digest(offer)
                   else "stuck" if said.get("bad") == digest(offer) else None)
         if reason:
@@ -79,30 +83,39 @@ class Board:
             "qemu-system-riscv32" if CHIP == "esp32c3" else "qemu-system-xtensa", *machine,
             "-drive", f"file={FLASH},if=mtd,format=raw",
             "-global", f"driver=timer.{CHIP}.timg,property=wdt_disable,value=true",
-            "-nic", "user,model=open_eth", "-nographic", "-serial", "mon:stdio",
+            "-nic", "user,model=open_eth", "-nographic", "-serial", "mon:stdio", "-no-reboot",
         ]
         if fuses:
             EFUSE.write_bytes(fuses)
             self.command += ["-drive", f"file={EFUSE},if=none,format=raw,id=efuse",
                              "-global", f"driver=nvram.{CHIP}.efuse,property=drive,value=efuse"]
-        self.lines, self.seen, self.process = [], 0, None
+        self.lines, self.seen, self.power, self.process, self.thread = [], 0, False, None, None
 
     def on(self):
-        self.process = subprocess.Popen(self.command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                        stderr=subprocess.STDOUT)
-        threading.Thread(target=self._read, args=(self.process,), daemon=True).start()
+        self.power = True
+        self.thread = threading.Thread(target=self._run, daemon=True)
+        self.thread.start()
 
     def off(self):
-        self.process.kill()
-        self.process.wait()
-        time.sleep(0.5)
+        self.power = False
+        while self.thread.is_alive():
+            if self.process:
+                self.process.kill()
+            self.thread.join(0.2)
         self.seen = len(self.lines)
 
-    def _read(self, process):
-        for raw in process.stdout:
-            line = raw.decode("utf-8", "replace").rstrip()
-            print("   |", line, flush=True)
-            self.lines.append(line)
+    def _run(self):
+        """A restart ends the emulator (-no-reboot), and a new one takes over. Without that its timers and its network
+        card would go on through the restart, which those of a real chip do not."""
+        while self.power:
+            self.process = subprocess.Popen(self.command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                            stderr=subprocess.STDOUT)
+            for raw in self.process.stdout:
+                line = raw.decode("utf-8", "replace").rstrip()
+                print("   |", line, flush=True)
+                self.lines.append(line)
+            self.process.wait()
+            time.sleep(0.2)
 
     def wait(self, text, seconds):
         """Waits until the board prints this. Looks only at lines that came after the last one it waited for."""
@@ -112,8 +125,6 @@ class Board:
                 self.seen += 1
                 if text in self.lines[self.seen - 1]:
                     return
-            if self.process.poll() is not None:
-                break
             time.sleep(0.1)
         raise SystemExit(f"FAILED: the board did not print '{text}' within {seconds} s")
 
@@ -161,7 +172,7 @@ def fails(board, version, how):
 
 
 def main():
-    global offer, halfway
+    global offer, halfway, refuse
     shutil.rmtree(BUILD, ignore_errors=True)
     (HERE / "sdkconfig").unlink(missing_ok=True)
     for version, kind in VERSIONS.items():
@@ -173,10 +184,22 @@ def main():
     threading.Thread(target=server.serve_forever, daemon=True).start()
     board = Board("1.0.0")
 
-    step("The first check, with nothing new on the server")
+    step("A server that does not know the key, and one with a fault")
+    refuse = 404
     board.on()
     board.wait("BOOT 1.0.0", 60)
+    board.wait("the server does not know this device key", 60)
+    refuse = 500
+    board.off()
+    board.on()
+    board.wait("HTTP status 500", 60)
+
+    step("The first check, with nothing new on the server")
+    refuse = None
+    board.off()
+    board.on()
     board.wait("checked in, nothing new", 60)
+    expect("nothing is installed", not any("BEFORE INSTALLATION" in line for line in board.lines))
     said = asked[-1]
     expect("the board says which version and which file it runs", said["ver"] == "1.0.0" and said["sha"] == digest("1.0.0"))
     expect("and how it is doing", int(said["heap"]) >= int(said["low"]) > 0 and int(said["reset"]) > 0 and "rssi" not in said)
