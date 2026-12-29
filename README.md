@@ -1,0 +1,30 @@
+# GadgetPush for ESP-IDF
+
+[![Check](https://github.com/ldjin1114-stack/gadgetpush-esp-idf/actions/workflows/check.yml/badge.svg)](https://github.com/ldjin1114-stack/gadgetpush-esp-idf/actions/workflows/check.yml)
+
+Firmware updates over the internet for your ESP32 boards, and a way back when one does not work.
+
+You upload one `.bin` file on [gadgetpush.app](https://gadgetpush.app/?utm_source=github&utm_medium=readme&utm_campaign=esp-idf). Every board fetches it by itself, also at a customer's place or behind a router you cannot touch. No port forwarding, no server to run. When a new version crashes or cannot reach the server any more, the board goes back to the one before.
+
+```text
+idf.py add-dependency "ldjin1114-stack/gadgetpush"
+```
+
+```c
+#include "gadgetpush.h"
+
+void app_main(void)
+{
+    // ... your Wi-Fi or Ethernet, as always ...
+    gadgetpush_start("YOUR_DEVICE_KEY");
+    // ... your own code ...
+}
+```
+
+![A project page: five boards, one of them already on version 1.4.0, the other four still waiting on 1.3.2](extras/project-page.png)
+
+**[How to start, all settings, boards that sleep](gadgetpush/README.md)** · [The example](gadgetpush/examples/get_started) · [Changes](gadgetpush/CHANGELOG.md)
+
+The same for [Arduino](https://github.com/ldjin1114-stack/gadgetpush-arduino) and [MicroPython](https://github.com/ldjin1114-stack/gadgetpush-micropython).
+
+MIT license.

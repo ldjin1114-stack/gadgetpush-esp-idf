@@ -1,0 +1,10 @@
+menu "GadgetPush example"
+
+    config GADGETPUSH_DEVICE_KEY
+        string "Device key of your project"
+        default ""
+        help
+            Create a project at https://gadgetpush.app and copy its device key. It starts with gp_.
+            Keep it out of public code: whoever has it can download your firmware.
+
+endmenu
