@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        idf: ["release-v5.0", "release-v5.1", "release-v5.2", "release-v5.3", "release-v5.4", "release-v5.5", "release-v6.0", "release-v6.1"]
+        idf: ["release-v5.1", "release-v5.2", "release-v5.3", "release-v5.4", "release-v5.5", "release-v6.0", "release-v6.1"]
         target: [esp32, esp32c3, esp32s3]
         include:
           - { idf: "release-v5.1", target: esp32c6 }
@@ -24,6 +24,7 @@ jobs:
           - { idf: "release-v6.1", target: esp32s2 }
           - { idf: "release-v6.1", target: esp32c2 }
           - { idf: "release-v6.1", target: esp32c5 }
+          - { idf: "release-v6.1", target: esp32c61 }
     steps:
       - uses: actions/checkout@v7
       - name: Build the example, and take no warning from our own file
