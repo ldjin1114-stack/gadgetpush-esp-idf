@@ -30,6 +30,7 @@ asked = []           # what the board said at each check
 offer = None         # the version that the server has for the board
 refuse = None        # an HTTP status: the server answers with nothing but that
 halfway = None       # an Event: the server stops in the middle of the file, and tells it here
+quiet = None         # "first" or "middle": from that byte on the server sends nothing, and keeps the connection open
 
 
 def digest(version):
@@ -56,6 +57,11 @@ class Server(BaseHTTPRequestHandler):
         self.send_header("Content-Type", "application/octet-stream")
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()
+        if quiet:
+            self.wfile.write(data[:len(data) // 2] if quiet == "middle" else b"")
+            self.wfile.flush()
+            time.sleep(200)
+            return
         if halfway:
             self.wfile.write(data[:len(data) // 2])
             self.wfile.flush()
@@ -172,7 +178,7 @@ def fails(board, version, how):
 
 
 def main():
-    global offer, halfway, refuse
+    global offer, halfway, quiet, refuse
     shutil.rmtree(BUILD, ignore_errors=True)
     (HERE / "sdkconfig").unlink(missing_ok=True)
     for version, kind in VERSIONS.items():
@@ -203,6 +209,18 @@ def main():
     said = asked[-1]
     expect("the board says which version and which file it runs", said["ver"] == "1.0.0" and said["sha"] == digest("1.0.0"))
     expect("and how it is doing", int(said["heap"]) >= int(said["low"]) > 0 and int(said["reset"]) > 0 and "rssi" not in said)
+
+    step("The server goes quiet: before the first byte, then in the middle of the file")
+    offer, quiet = "1.1.0", "first"
+    board.off()
+    board.on()
+    for where in ("first", "middle"):
+        quiet = where
+        board.wait("BEFORE INSTALLATION", 90)
+        board.wait("INSTALLATION FAILED", 120)
+        board.wait("the new version could not be installed: ESP_ERR_TIMEOUT", 5)
+    expect("the board runs on, and it asked again by itself", asked[-1]["ver"] == "1.0.0" and int(asked[-1]["up"]) > 60)
+    quiet = None
 
     step("The power goes in the middle of a download")
     offer, halfway = "1.1.0", threading.Event()

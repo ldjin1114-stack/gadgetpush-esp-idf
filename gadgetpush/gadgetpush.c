@@ -12,7 +12,6 @@
 #include "esp_app_desc.h"
 #include "esp_crt_bundle.h"
 #include "esp_http_client.h"
-#include "esp_https_ota.h"
 #include "esp_log.h"
 #include "esp_mac.h"
 #include "esp_netif.h"
@@ -37,6 +36,8 @@
 #define TRIAL_CHECK_S 30           // a version on trial asks more often, so the trial is short
 #define TRIAL_WAKEUPS 10           // for boards that sleep: wake-ups that a version on trial has for reaching the server
 #define AFTER_FAILURE_S (5 * 60)   // the next try when nobody answered
+#define QUIET_S 60                 // a download that brings nothing for this long is given up
+#define BLOCK 4096                 // so much is read before it goes into the flash
 
 // Weak, so that a board on Ethernet does not get the Wi-Fi library linked in just for its signal strength
 esp_err_t esp_wifi_sta_get_ap_info(wifi_ap_record_t *ap_info) __attribute__((weak));
@@ -110,33 +111,64 @@ static char *address(void)
 
 static esp_err_t on_http(esp_http_client_event_t *event)
 {
-    int code = esp_http_client_get_status_code(event->client);
-    if (code > 0) s_status = code;
     if (event->event_id == HTTP_EVENT_ON_HEADER && strcasecmp(event->header_key, "x-update-status") == 0) {
         strlcpy(s_reason, event->header_value, sizeof s_reason);
     }
     return ESP_OK;
 }
 
-// With the hash the server knows the file that runs here, also when its version text is not the one it was published under
-static esp_err_t name_image(esp_http_client_handle_t client)
+// Asks the server, and goes along when the address forwards. ESP_OK: there is a new version, and its file comes next
+static esp_err_t ask(esp_http_client_handle_t client)
 {
-    return s_running[0] ? esp_http_client_set_header(client, "x-ESP32-sketch-sha256", s_running) : ESP_OK;
+    for (int i = 0; i < 5; i++) {
+        esp_err_t err = esp_http_client_open(client, 0);
+        if (err != ESP_OK) return err;
+        if (esp_http_client_fetch_headers(client) < 0) return ESP_ERR_INVALID_RESPONSE;
+        s_status = esp_http_client_get_status_code(client);
+        bool forwards = s_status == 301 || s_status == 302 || s_status == 303 || s_status == 307 || s_status == 308;
+        if (!forwards) return s_status == 200 ? ESP_OK : ESP_FAIL;
+        err = esp_http_client_set_redirection(client);
+        if (err != ESP_OK) return err;
+        esp_http_client_close(client);
+    }
+    return ESP_ERR_HTTP_MAX_REDIRECT;
 }
 
-static esp_err_t install(esp_https_ota_handle_t ota)
+// Not with esp_https_ota: that one waits for as long as the connection lasts, also when the server sends nothing more
+static esp_err_t install(esp_http_client_handle_t client)
 {
-    esp_err_t err;
+    const esp_partition_t *slot = esp_ota_get_next_update_partition(NULL);
+    if (slot == NULL || esp_http_client_get_content_length(client) > (int64_t)slot->size) return ESP_ERR_INVALID_SIZE;
+    char *block = malloc(BLOCK);
+    if (block == NULL) return ESP_ERR_NO_MEM;
     ESP_LOGI(TAG, "installing a new version");
     s_installing = true;
     if (s_config.before_install) s_config.before_install();
-    do err = esp_https_ota_perform(ota); while (err == ESP_ERR_HTTPS_OTA_IN_PROGRESS);
-    if (err == ESP_OK && !esp_https_ota_is_complete_data_received(ota)) err = ESP_ERR_INVALID_SIZE;
-    if (err != ESP_OK) {
-        esp_https_ota_abort(ota);
-        return err;
+
+    esp_ota_handle_t ota = 0;
+    esp_err_t err = esp_ota_begin(slot, OTA_WITH_SEQUENTIAL_WRITES, &ota);
+    int64_t last_byte = esp_timer_get_time();
+    for (int n = 1; err == ESP_OK && n != 0;) {   // 0: the file or the connection has come to its end
+        n = esp_http_client_read(client, block, BLOCK);
+        if (n > 0) {
+            err = esp_ota_write(ota, block, n);
+            last_byte = esp_timer_get_time();
+        } else if (n < 0 && n != -ESP_ERR_HTTP_EAGAIN) {
+            err = ESP_FAIL;
+        } else if (n < 0 && esp_timer_get_time() - last_byte > QUIET_S * 1000000LL) {
+            err = ESP_ERR_TIMEOUT;
+        }
     }
-    return esp_https_ota_finish(ota);   // checks the image and makes it the one that starts next
+    free(block);
+    if (err == ESP_OK && !esp_http_client_is_complete_data_received(client)) err = ESP_ERR_INVALID_SIZE;
+    if (err != ESP_OK) {
+        esp_ota_abort(ota);
+    } else {
+        err = esp_ota_end(ota);   // checks the image
+        if (err == ESP_OK) err = esp_ota_set_boot_partition(slot);
+    }
+    if (err != ESP_OK && s_config.install_failed) s_config.install_failed();
+    return err;
 }
 
 // Asks once. Installs a new version and restarts into it, or returns false when nobody was there to answer.
@@ -149,19 +181,16 @@ static bool check(void)
         .crt_bundle_attach = esp_crt_bundle_attach,   // checks the server certificate
         .event_handler = on_http,
         .timeout_ms = 15000,
-        .keep_alive_enable = true,                    // gives up when the connection is gone
+        .keep_alive_enable = true,                    // gives up when the other side is gone
         .buffer_size_tx = 1024,
     };
-    esp_https_ota_config_t config = { .http_config = &http, .http_client_init_cb = name_image };
-    esp_https_ota_handle_t ota = NULL;
     s_status = 0;
     s_reason[0] = '\0';
-    esp_err_t err = esp_https_ota_begin(&config, &ota);
-    if (err == ESP_OK && esp_https_ota_get_status_code(ota) == 304) {   // before ESP-IDF 5.5 this was no error
-        esp_https_ota_abort(ota);
-        s_status = 304;
-        err = ESP_FAIL;
-    }
+    esp_http_client_handle_t client = esp_http_client_init(&http);
+    esp_err_t err = client == NULL ? ESP_ERR_NO_MEM : ESP_OK;
+    // With the hash the server knows the file that runs here, also when its version text is not the one it was published under
+    if (err == ESP_OK && s_running[0]) err = esp_http_client_set_header(client, "x-ESP32-sketch-sha256", s_running);
+    if (err == ESP_OK) err = ask(client);
     bool answered = err == ESP_OK || s_status == 304;
 
     if (answered && s_on_trial) {
@@ -172,8 +201,9 @@ static bool check(void)
         ESP_LOGI(TAG, "this version reached the server, keeping it");
     }
     if (err == ESP_OK) {
-        err = install(ota);
+        err = install(client);
         if (err == ESP_OK) {
+            esp_http_client_cleanup(client);
             ESP_LOGI(TAG, "installed, restarting");
             vTaskDelay(pdMS_TO_TICKS(200));
             esp_restart();
@@ -191,6 +221,7 @@ static bool check(void)
     } else {
         ESP_LOGW(TAG, "check failed: %s, HTTP status %d", esp_err_to_name(err), s_status);
     }
+    if (client != NULL) esp_http_client_cleanup(client);
     free(url);
     s_answered = s_status > 0 && s_status < 500;
     return s_answered;

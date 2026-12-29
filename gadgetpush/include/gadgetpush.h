@@ -29,6 +29,7 @@ typedef struct {
     bool (*self_test)(void);          // Asked while a new version is on trial. Return true once everything that has to
                                       // work does. Until then the trial goes on. NULL: reaching the server is enough
     void (*before_install)(void);     // Runs before a new version is written: switch motors off here
+    void (*install_failed)(void);     // Runs when that did not work and this version goes on: switch them on again
     bool no_health;                   // true: do not send uptime, reset reason, free memory and Wi-Fi signal
 } gadgetpush_config_t;
 

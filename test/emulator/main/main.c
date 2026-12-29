@@ -38,6 +38,11 @@ static void before_install(void)
     puts("BEFORE INSTALLATION");
 }
 
+static void install_failed(void)
+{
+    puts("INSTALLATION FAILED");
+}
+
 static void ethernet(void)
 {
     ESP_ERROR_CHECK(esp_netif_init());
@@ -70,6 +75,7 @@ void app_main(void)
         .give_up_after_minutes = 1,
         .self_test = self_test,
         .before_install = before_install,
+        .install_failed = install_failed,
     };
     ethernet();
     ESP_ERROR_CHECK(gadgetpush_start_with(&config));
