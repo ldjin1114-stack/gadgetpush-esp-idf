@@ -13,6 +13,7 @@
 #include "esp_eth_mac_openeth.h"
 #endif
 #include "esp_event.h"
+#include "esp_log.h"
 #include "esp_idf_version.h"
 #include "esp_netif.h"
 #include "gadgetpush.h"
@@ -71,6 +72,7 @@ void app_main(void)
         .self_test = self_test,
         .before_install = before_install,
     };
+    esp_log_level_set("esp_https_ota", ESP_LOG_DEBUG);
     ethernet();
     ESP_ERROR_CHECK(gadgetpush_start_with(&config));
 }
