@@ -1,0 +1,38 @@
+name: From the registry
+# Takes the published component the way everybody does, and builds it. Run it after a release
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "41 5 3 * *"
+
+permissions:
+  contents: read
+
+jobs:
+  example:
+    name: The example, ESP-IDF ${{ matrix.idf }}
+    runs-on: ubuntu-latest
+    container: espressif/idf:${{ matrix.idf }}
+    strategy:
+      fail-fast: false
+      matrix:
+        idf: ["release-v5.1", "release-v5.5", "release-v6.1"]
+    steps:
+      - name: Create the project from the example and build it
+        shell: bash
+        run: |
+          . "$IDF_PATH/export.sh" > /dev/null
+          idf.py create-project-from-example "ldjin1114-stack/gadgetpush:get_started"
+          cd get_started && idf.py set-target esp32c3 > /dev/null && idf.py build 2>&1 | tail -5
+          grep -A3 "gadgetpush" dependencies.lock
+          test "${PIPESTATUS[0]}" = 0
+      - name: Add the component to a project that is there already
+        shell: bash
+        run: |
+          . "$IDF_PATH/export.sh" > /dev/null
+          cp -r "$IDF_PATH/examples/get-started/hello_world" /tmp/hello && cd /tmp/hello
+          idf.py add-dependency "ldjin1114-stack/gadgetpush"
+          sed -i 's/#include <stdio.h>/#include <stdio.h>\n#include "gadgetpush.h"/; s/printf("Hello world!\\n");/gadgetpush_start("KEY");/' main/hello_world_main.c
+          printf 'CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y\nCONFIG_ESPTOOLPY_FLASHSIZE_4MB=y\nCONFIG_PARTITION_TABLE_TWO_OTA_LARGE=y\n' > sdkconfig.defaults
+          idf.py set-target esp32 > /dev/null && idf.py build 2>&1 | tail -5
+          grep "gadgetpush_start" main/hello_world_main.c && idf.py partition-table 2>&1 | grep -E "ota_[01]|factory"
