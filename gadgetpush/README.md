@@ -23,6 +23,16 @@ On the project page you see which board runs what, and you decide how many board
 
 ## Start
 
+Do you use a coding tool such as Claude Code, Cursor or Codex? Paste this line into it, in the folder of your project:
+
+```text
+Follow https://gadgetpush.app/setup.md to add over-the-air updates to this project.
+```
+
+It does the steps below. You approve the sign-in and plug the board in once.
+
+By hand:
+
 1.  [Create a free account](https://gadgetpush.app/signup?utm_source=idf-component&utm_medium=readme&utm_campaign=start) (5 boards, no credit card), add a project and copy its device key.
 
 2.  Add the component to your project:
@@ -129,6 +139,6 @@ Add `CONFIG_BOOTLOADER_SKIP_VALIDATE_IN_DEEP_SLEEP=y` to `sdkconfig.defaults`. A
 
 ## Help
 
-[When a board does not update](https://gadgetpush.app/docs/troubleshooting) · [Error messages of ESP-IDF updates](https://gadgetpush.app/guides/esp-idf-ota-errors) · support@gadgetpush.app
+[When a board does not update](https://gadgetpush.app/docs/troubleshooting) · [Error messages of ESP-IDF updates](https://gadgetpush.app/guides/esp-idf-ota-errors) · [Ask or report something](https://github.com/ldjin1114-stack/gadgetpush-esp-idf/issues) · mail `support@gadgetpush.app`
 
 MIT license.

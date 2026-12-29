@@ -23,6 +23,12 @@ void app_main(void)
 
 ![A project page: five boards, one of them already on version 1.4.0, the other four still waiting on 1.3.2](extras/project-page.png)
 
+Or let your coding tool do it. Paste this line into it, in the folder of your project:
+
+```text
+Follow https://gadgetpush.app/setup.md to add over-the-air updates to this project.
+```
+
 **[How to start, all settings, boards that sleep](gadgetpush/README.md)** · [The example](gadgetpush/examples/get_started) · [Changes](gadgetpush/CHANGELOG.md)
 
 The same for [Arduino](https://github.com/ldjin1114-stack/gadgetpush-arduino) and [MicroPython](https://github.com/ldjin1114-stack/gadgetpush-micropython).

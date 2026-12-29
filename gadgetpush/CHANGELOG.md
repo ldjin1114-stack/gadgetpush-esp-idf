@@ -1,5 +1,9 @@
 # Changes
 
+## 0.1.2
+
+- Only the README is new, the code is that of 0.1.1. There is one line to paste into a coding tool, the steps 1 to 6 are one list again, and the mail address is no longer a link that leads nowhere.
+
 ## 0.1.1
 
 - Fixed, for ESP-IDF 5.1 to 5.4: a check that found nothing new was taken for an update. `before_install` ran at every check, so what it switches off stayed off, and the log said "the new version could not be installed". No firmware was changed by this, and real updates arrived. With ESP-IDF 5.5 and newer it did not happen.
