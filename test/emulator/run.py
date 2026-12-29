@@ -30,6 +30,7 @@ asked = []           # what the board said at each check
 offer = None         # the version that the server has for the board
 refuse = None        # an HTTP status: the server answers with nothing but that
 halfway = None       # an Event: the server stops in the middle of the file, and tells it here
+forward = 0          # so many times the server answers with another address. With a page of text, as most servers do
 quiet = None         # "first" or "middle": from that byte on the server sends nothing, and keeps the connection open
 
 
@@ -40,6 +41,15 @@ def digest(version):
 class Server(BaseHTTPRequestHandler):
     def do_GET(self):
         said = {name: value[0] for name, value in parse_qs(urlsplit(self.path).query).items()}
+        hops = int(said.get("hops", 0))
+        if hops < forward:
+            page = b"<html>" + b"This page has moved. " * 40 + b"</html>"
+            self.send_response(302)
+            self.send_header("Location", f"http://{self.headers['Host']}{self.path.split('&hops=')[0]}&hops={hops + 1}")
+            self.send_header("Content-Length", str(len(page)))
+            self.wfile.write(b"".join(self._headers_buffer) + b"\r\n" + page)   # in one piece, headers and page
+            self._headers_buffer = []
+            return
         said["sha"] = self.headers.get("x-ESP32-sketch-sha256", "")
         asked.append(said)
         if refuse:
@@ -178,7 +188,7 @@ def fails(board, version, how):
 
 
 def main():
-    global offer, halfway, quiet, refuse
+    global forward, halfway, offer, quiet, refuse
     shutil.rmtree(BUILD, ignore_errors=True)
     (HERE / "sdkconfig").unlink(missing_ok=True)
     for version, kind in VERSIONS.items():
@@ -199,6 +209,12 @@ def main():
     board.off()
     board.on()
     board.wait("HTTP status 500", 60)
+    step("An address that forwards without end")
+    refuse, forward = None, 99
+    board.off()
+    board.on()
+    board.wait("check failed: ESP_ERR_HTTP_MAX_REDIRECT", 60)
+    forward = 0
 
     step("The first check, with nothing new on the server")
     refuse = None
@@ -246,8 +262,8 @@ def main():
     step("A version that never passes its own test")
     fails(board, "1.4.0", "did not pass its trial")
 
-    step("After all that, a good version still goes in")
-    offer = "1.5.0"
+    step("After all that, a good version still goes in, also from an address that forwards twice")
+    offer, forward = "1.5.0", 2
     board.off()
     board.on()
     board.wait("BOOT 1.5.0", 180)

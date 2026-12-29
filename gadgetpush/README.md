@@ -70,8 +70,9 @@ Keep the device key out of public code: whoever has it can download your firmwar
 
 ## What it does for you
 
-- **It checks the server.** The connection is verified with the certificate bundle of ESP-IDF, so a board only takes firmware from the real server.
+- **It checks the server.** The connection is verified with the certificate bundle of ESP-IDF, so a board only takes firmware from the real server. An address without `https` is refused.
 - **It undoes a bad update.** A new version runs on trial until it has reached the server once. If it crashes first, or has no contact for 10 minutes, the board starts the version before. The project page then shows `rolled_back`, the board is not sent that version again, and a version that fails on two boards stops by itself.
+- **It does not wait for ever.** When a download brings nothing for a minute, the board gives it up, goes on with the version it has and tries again at its next check.
 - **It keeps the way back open.** A new download would overwrite the last version known to work, so a version on trial is confirmed before the next one is written.
 - **It tells you how the board is doing.** With each check go the time since the start, why the board started, the free memory and the Wi-Fi signal. The project page shows whether the last restart was a crash, a watchdog or a weak power supply. See [Board health](https://gadgetpush.app/docs#board-health).
 
@@ -82,12 +83,14 @@ All of them are optional.
 ```c
 static bool self_test(void)      { return sensor_answers() && display_answers(); }
 static void before_install(void) { motor_off(); }
+static void install_failed(void) { motor_on(); }
 
 const gadgetpush_config_t config = {
     .key = "YOUR_DEVICE_KEY",
     .every_minutes = 15,
     .self_test = self_test,
     .before_install = before_install,
+    .install_failed = install_failed,
 };
 gadgetpush_start_with(&config);
 ```
@@ -98,6 +101,7 @@ gadgetpush_start_with(&config);
 | `give_up_after_minutes` | How long a new version may run without reaching the server before the board goes back. 10 when you leave it out. |
 | `self_test` | Asked while a new version is on trial. Return `true` once everything that has to work does. If that does not happen in time, the board goes back. |
 | `before_install` | Runs before a new version is written, for example to switch motors off. |
+| `install_failed` | Runs when that did not work and the board goes on with the version it has, for example to switch them on again. |
 | `no_health` | `true`: does not send how the board is doing. |
 
 | Call | What it does |
@@ -133,7 +137,7 @@ Add `CONFIG_BOOTLOADER_SKIP_VALIDATE_IN_DEEP_SLEEP=y` to `sdkconfig.defaults`. A
 - It works with any default network of `esp_netif`, Wi-Fi or Ethernet. The board's own access point does not count as one.
 - Do your boards ask an address on your own domain? Give the whole address in place of the key: `gadgetpush_start("https://update.example.com/lamp")`. If you want to leave one day, change where it leads. The boards notice nothing.
 - Tried on a real XIAO ESP32C6 with ESP-IDF 6.1.1: an update, a restart in the middle of a download, a version that crashes, one that cannot reach the server, one whose self-test passes late, a board that sleeps, and an address that forwards from somewhere else. On the same board with ESP-IDF 5.5.5: an update.
-- It needs ESP-IDF 5.1 or newer. [Every change is built](https://github.com/ldjin1114-stack/gadgetpush-esp-idf/actions/workflows/check.yml) for the ESP32, C2, C3, C5, C6, C61, S2 and S3, and then runs on an emulated ESP32 (ESP-IDF 5.1 to 6.1) and ESP32-C3 (5.3 to 6.1): updates, a power cut in the middle of a download, a version that crashes, one that cannot reach the server, and one that fails its own test.
+- It needs ESP-IDF 5.1 or newer. [Every change is built](https://github.com/ldjin1114-stack/gadgetpush-esp-idf/actions/workflows/check.yml) for the ESP32, C2, C3, C5, C6, C61, S2 and S3, and then runs on an emulated ESP32 (ESP-IDF 5.1 to 6.1) and ESP32-C3 (5.3 to 6.1): updates, a power cut in the middle of a download, a server that goes quiet, an address that forwards, a version that crashes, one that cannot reach the server, and one that fails its own test.
 - Of real boards, only the ESP32-C6 has run it so far. With another chip, try one board on your desk first.
 - You can do the same with a file of your own, without this component: [ESP-IDF updates step by step](https://gadgetpush.app/docs/esp-idf).
 

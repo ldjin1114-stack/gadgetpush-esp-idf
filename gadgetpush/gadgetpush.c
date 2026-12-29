@@ -120,13 +120,22 @@ static esp_err_t on_http(esp_http_client_event_t *event)
 // Asks the server, and goes along when the address forwards. ESP_OK: there is a new version, and its file comes next
 static esp_err_t ask(esp_http_client_handle_t client)
 {
+    char rest[128];
     for (int i = 0; i < 5; i++) {
+#ifndef CONFIG_ESP_HTTPS_OTA_ALLOW_HTTP
+        if (esp_http_client_get_transport_type(client) != HTTP_TRANSPORT_OVER_SSL) {
+            ESP_LOGE(TAG, "the address has to start with https://, or anybody on the way could send firmware");
+            return ESP_ERR_NOT_SUPPORTED;
+        }
+#endif
         esp_err_t err = esp_http_client_open(client, 0);
         if (err != ESP_OK) return err;
         if (esp_http_client_fetch_headers(client) < 0) return ESP_ERR_INVALID_RESPONSE;
         s_status = esp_http_client_get_status_code(client);
         bool forwards = s_status == 301 || s_status == 302 || s_status == 303 || s_status == 307 || s_status == 308;
         if (!forwards) return s_status == 200 ? ESP_OK : ESP_FAIL;
+        // The client keeps the text that came with this answer, and would put it in front of the next one
+        for (int n = 0; n < 100 && esp_http_client_read(client, rest, sizeof rest) > 0; n++) { }
         err = esp_http_client_set_redirection(client);
         if (err != ESP_OK) return err;
         esp_http_client_close(client);

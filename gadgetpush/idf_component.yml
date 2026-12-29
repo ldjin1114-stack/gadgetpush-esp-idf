@@ -1,4 +1,4 @@
-version: "0.1.2"
+version: "0.1.3"
 description: Updates ESP32 boards over the internet from anywhere, and undoes an update that does not work. Client for gadgetpush.app, free for 5 boards.
 url: https://gadgetpush.app/docs/esp-idf
 repository: https://github.com/ldjin1114-stack/gadgetpush-esp-idf.git
