@@ -31,7 +31,7 @@ On the project page you see which board runs what, and you decide how many board
     idf.py add-dependency "ldjin1114-stack/gadgetpush"
     ```
 
-3.  Put these lines into `sdkconfig.defaults`, and a copy of [partitions.csv](https://github.com/ldjin1114-stack/gadgetpush-esp-idf/blob/main/gadgetpush/examples/get_started/partitions.csv) next to it:
+3.  Put these lines into `sdkconfig.defaults`, and a copy of [partitions.csv](https://github.com/ldjin1114-stack/gadgetpush-esp-idf/blob/main/gadgetpush/examples/get_started/partitions.csv) next to it. The table has two slots for the app: the old version stays while the new one comes in. The last line lets the board go back to it. If your project already has a file `sdkconfig`, set the four in `idf.py menuconfig`. The defaults only count when that file is made anew.
 
     ```text
     CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y
@@ -39,8 +39,6 @@ On the project page you see which board runs what, and you decide how many board
     CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"
     CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y
     ```
-
-    The table has two slots for the app: the old version stays while the new one comes in. The last line lets the board go back to it. If your project already has a file `sdkconfig`, set the four in `idf.py menuconfig`. The defaults only count when that file is made anew.
 
 4.  Give your build a version, in the `CMakeLists.txt` of the project and before `project()`:
 
