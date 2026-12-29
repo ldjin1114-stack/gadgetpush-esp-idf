@@ -1,5 +1,10 @@
 # Changes
 
+## 0.1.1
+
+- Fixed, for ESP-IDF 5.1 to 5.4: a check that found nothing new was taken for an update. `before_install` ran at every check, so what it switches off stayed off, and the log said "the new version could not be installed". No firmware was changed by this, and real updates arrived. With ESP-IDF 5.5 and newer it did not happen.
+- Every change now also runs on emulated boards: an ESP32 with ESP-IDF 5.1 to 6.1 and an ESP32-C3 with 5.3 to 6.1. That is how the mistake above was found.
+
 ## 0.1.0
 
 The first version. Checks for a new version once an hour, installs it, and goes back to the version before when the new one crashes, does not reach the server or fails your own test. With settings for the time between two checks, a function before the installation and boards that sleep.

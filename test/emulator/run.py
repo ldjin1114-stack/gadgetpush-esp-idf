@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 """Runs the component on an emulated board (QEMU), against a stand-in for the server on this computer.
 
-    python run.py esp32        or esp32c3, esp32s3
+    python run.py esp32        or esp32c3. The emulator of the ESP32-S3 stops by itself ("Bad ram pointer")
 
 Needs an ESP-IDF terminal with the emulator: python $IDF_PATH/tools/idf_tools.py install qemu-xtensa qemu-riscv32
 """

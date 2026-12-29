@@ -23,31 +23,34 @@ On the project page you see which board runs what, and you decide how many board
 
 ## Start
 
-1. [Create a free account](https://gadgetpush.app/signup?utm_source=idf-component&utm_medium=readme&utm_campaign=start) (5 boards, no credit card), add a project and copy its device key.
-2. Add the component to your project:
+1.  [Create a free account](https://gadgetpush.app/signup?utm_source=idf-component&utm_medium=readme&utm_campaign=start) (5 boards, no credit card), add a project and copy its device key.
 
-   ```text
-   idf.py add-dependency "ldjin1114-stack/gadgetpush"
-   ```
+2.  Add the component to your project:
 
-3. Put these lines into `sdkconfig.defaults`, and a copy of [partitions.csv](https://github.com/ldjin1114-stack/gadgetpush-esp-idf/blob/main/gadgetpush/examples/get_started/partitions.csv) next to it:
+    ```text
+    idf.py add-dependency "ldjin1114-stack/gadgetpush"
+    ```
 
-   ```text
-   CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y
-   CONFIG_PARTITION_TABLE_CUSTOM=y
-   CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"
-   CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y
-   ```
+3.  Put these lines into `sdkconfig.defaults`, and a copy of [partitions.csv](https://github.com/ldjin1114-stack/gadgetpush-esp-idf/blob/main/gadgetpush/examples/get_started/partitions.csv) next to it:
 
-   The table has two slots for the app: the old version stays while the new one comes in. The last line lets the board go back to it. If your project already has a file `sdkconfig`, set the four in `idf.py menuconfig`. The defaults only count when that file is made anew.
-4. Give your build a version, in the `CMakeLists.txt` of the project and before `project()`:
+    ```text
+    CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y
+    CONFIG_PARTITION_TABLE_CUSTOM=y
+    CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"
+    CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y
+    ```
 
-   ```cmake
-   set(PROJECT_VER "1.0.0")
-   ```
+    The table has two slots for the app: the old version stays while the new one comes in. The last line lets the board go back to it. If your project already has a file `sdkconfig`, set the four in `idf.py menuconfig`. The defaults only count when that file is made anew.
 
-5. Call `gadgetpush_start()` and flash the board over USB, one last time. It shows up on the project page.
-6. Change something, change `PROJECT_VER` to `1.0.1` and run `idf.py build`. Upload `build/<your project>.bin` on the project page under the same version, `1.0.1`. The board installs it at its next check, or right away when you restart it.
+4.  Give your build a version, in the `CMakeLists.txt` of the project and before `project()`:
+
+    ```cmake
+    set(PROJECT_VER "1.0.0")
+    ```
+
+5.  Call `gadgetpush_start()` and flash the board over USB, one last time. It shows up on the project page.
+
+6.  Change something, change `PROJECT_VER` to `1.0.1` and run `idf.py build`. Upload `build/<your project>.bin` on the project page under the same version, `1.0.1`. The board installs it at its next check, or right away when you restart it.
 
 Would you rather start from something that runs? Take the example:
 
@@ -122,7 +125,8 @@ Add `CONFIG_BOOTLOADER_SKIP_VALIDATE_IN_DEEP_SLEEP=y` to `sdkconfig.defaults`. A
 - It works with any default network of `esp_netif`, Wi-Fi or Ethernet. The board's own access point does not count as one.
 - Do your boards ask an address on your own domain? Give the whole address in place of the key: `gadgetpush_start("https://update.example.com/lamp")`. If you want to leave one day, change where it leads. The boards notice nothing.
 - Tried on a real XIAO ESP32C6 with ESP-IDF 6.1.1: an update, a restart in the middle of a download, a version that crashes, one that cannot reach the server, one whose self-test passes late, a board that sleeps, and an address that forwards from somewhere else. On the same board with ESP-IDF 5.5.5: an update.
-- It needs ESP-IDF 5.1 or newer. [Every change is built](https://github.com/ldjin1114-stack/gadgetpush-esp-idf/actions/workflows/check.yml) for the ESP32, C2, C3, C5, C6, C61, S2 and S3. Except for the ESP32-C6 it has not run on these chips yet, so try one board on your desk first.
+- It needs ESP-IDF 5.1 or newer. [Every change is built](https://github.com/ldjin1114-stack/gadgetpush-esp-idf/actions/workflows/check.yml) for the ESP32, C2, C3, C5, C6, C61, S2 and S3, and then runs on an emulated ESP32 (ESP-IDF 5.1 to 6.1) and ESP32-C3 (5.3 to 6.1): updates, a power cut in the middle of a download, a version that crashes, one that cannot reach the server, and one that fails its own test.
+- Of real boards, only the ESP32-C6 has run it so far. With another chip, try one board on your desk first.
 - You can do the same with a file of your own, without this component: [ESP-IDF updates step by step](https://gadgetpush.app/docs/esp-idf).
 
 ## Help
