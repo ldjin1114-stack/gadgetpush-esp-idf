@@ -13,7 +13,6 @@
 #include "esp_eth_mac_openeth.h"
 #endif
 #include "esp_event.h"
-#include "esp_log.h"
 #include "esp_idf_version.h"
 #include "esp_netif.h"
 #include "gadgetpush.h"
@@ -37,6 +36,11 @@ static bool self_test(void)
 static void before_install(void)
 {
     puts("BEFORE INSTALLATION");
+}
+
+static void install_failed(void)
+{
+    puts("INSTALLATION FAILED");
 }
 
 static void ethernet(void)
@@ -71,8 +75,8 @@ void app_main(void)
         .give_up_after_minutes = 1,
         .self_test = self_test,
         .before_install = before_install,
+        .install_failed = install_failed,
     };
-    esp_log_level_set("esp_https_ota", ESP_LOG_DEBUG);
     ethernet();
     ESP_ERROR_CHECK(gadgetpush_start_with(&config));
 }

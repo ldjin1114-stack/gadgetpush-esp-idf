@@ -28,7 +28,4 @@ jobs:
         shell: bash
         run: |
           . "$IDF_PATH/export.sh" > /dev/null
-          if [ ${{ matrix.order }} = middle ]; then sed -i 's/in ("first", "middle"):/in ("middle", "first"):/; s/"1.1.0", "first"/"1.1.0", "middle"/' test/emulator/run.py; fi
-          sed -i 's/ESP_ERR_TIMEOUT", 120/ESP_ERR_TIMEOUT", 200/' test/emulator/run.py
-          grep -n 'in ("' test/emulator/run.py
           python test/emulator/run.py ${{ matrix.target }}

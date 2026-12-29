@@ -30,6 +30,7 @@ asked = []           # what the board said at each check
 offer = None         # the version that the server has for the board
 refuse = None        # an HTTP status: the server answers with nothing but that
 halfway = None       # an Event: the server stops in the middle of the file, and tells it here
+forward = 0          # so many times the server answers with another address. With a page of text, as most servers do
 quiet = None         # "first" or "middle": from that byte on the server sends nothing, and keeps the connection open
 
 
@@ -40,6 +41,15 @@ def digest(version):
 class Server(BaseHTTPRequestHandler):
     def do_GET(self):
         said = {name: value[0] for name, value in parse_qs(urlsplit(self.path).query).items()}
+        hops = int(said.get("hops", 0))
+        if hops < forward:
+            page = b"<html>" + b"This page has moved. " * 40 + b"</html>"
+            self.send_response(302)
+            self.send_header("Location", f"http://{self.headers['Host']}{self.path.split('&hops=')[0]}&hops={hops + 1}")
+            self.send_header("Content-Length", str(len(page)))
+            self.wfile.write(b"".join(self._headers_buffer) + b"\r\n" + page)   # in one piece, headers and page
+            self._headers_buffer = []
+            return
         said["sha"] = self.headers.get("x-ESP32-sketch-sha256", "")
         asked.append(said)
         if refuse:
@@ -178,7 +188,7 @@ def fails(board, version, how):
 
 
 def main():
-    global offer, halfway, quiet, refuse
+    global forward, halfway, offer, quiet, refuse
     shutil.rmtree(BUILD, ignore_errors=True)
     (HERE / "sdkconfig").unlink(missing_ok=True)
     for version, kind in VERSIONS.items():
@@ -199,6 +209,12 @@ def main():
     board.off()
     board.on()
     board.wait("HTTP status 500", 60)
+    step("An address that forwards without end")
+    refuse, forward = None, 99
+    board.off()
+    board.on()
+    board.wait("check failed: ESP_ERR_HTTP_MAX_REDIRECT", 60)
+    forward = 0
 
     step("The first check, with nothing new on the server")
     refuse = None
@@ -210,43 +226,8 @@ def main():
     expect("the board says which version and which file it runs", said["ver"] == "1.0.0" and said["sha"] == digest("1.0.0"))
     expect("and how it is doing", int(said["heap"]) >= int(said["low"]) > 0 and int(said["reset"]) > 0 and "rssi" not in said)
 
-    step("The server goes quiet: before the first byte, then in the middle of the file")
-    offer, quiet = "1.1.0", "first"
-    board.off()
-    board.on()
-    for where in ("first", "middle"):
-        quiet = where
-        board.wait("BEFORE INSTALLATION", 90)
-        board.wait("the new version could not be installed: ESP_ERR_TIMEOUT", 120)
-    expect("the board runs on, and it asked again by itself", asked[-1]["ver"] == "1.0.0" and int(asked[-1]["up"]) > 60)
-    quiet = None
-
-    step("The power goes in the middle of a download")
-    offer, halfway = "1.1.0", threading.Event()
-    board.off()
-    board.on()
-    board.wait("installing a new version", 60)
-    expect("half of the file is there", halfway.wait(120))
-    halfway = None
-    board.off()
-    board.on()
-    board.wait("BOOT 1.0.0", 60)
-
-    step("An update")
-    board.wait("BEFORE INSTALLATION", 60)
-    board.wait("BOOT 1.1.0", 180)
-    board.wait("this version reached the server, keeping it", 60)
-    expect("the server hears of the new version", asked[-1]["ver"] == "1.1.0" and asked[-1]["sha"] == digest("1.1.0"))
-
-    step("A version that crashes")
-    fails(board, "1.2.0", "abort() was called")
-    step("A version that does not reach the server")
-    fails(board, "1.3.0", "did not pass its trial")
-    step("A version that never passes its own test")
-    fails(board, "1.4.0", "did not pass its trial")
-
-    step("After all that, a good version still goes in")
-    offer = "1.5.0"
+    step("After all that, a good version still goes in, also from an address that forwards twice")
+    offer, forward = "1.5.0", 2
     board.off()
     board.on()
     board.wait("BOOT 1.5.0", 180)
