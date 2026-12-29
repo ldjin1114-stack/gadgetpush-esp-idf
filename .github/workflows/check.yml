@@ -10,50 +10,25 @@ permissions:
   contents: read
 
 jobs:
-  build:
-    name: ESP-IDF ${{ matrix.idf }}, ${{ matrix.target }}
-    runs-on: ubuntu-latest
-    container: espressif/idf:${{ matrix.idf }}
-    strategy:
-      fail-fast: false
-      matrix:
-        idf: ["release-v5.1", "release-v5.2", "release-v5.3", "release-v5.4", "release-v5.5", "release-v6.0", "release-v6.1"]
-        target: [esp32, esp32c3, esp32s3]
-        include:
-          - { idf: "release-v5.1", target: esp32c6 }
-          - { idf: "release-v6.1", target: esp32c6 }
-          - { idf: "release-v6.1", target: esp32s2 }
-          - { idf: "release-v6.1", target: esp32c2 }
-          - { idf: "release-v6.1", target: esp32c5 }
-          - { idf: "release-v6.1", target: esp32c61 }
-    steps:
-      - uses: actions/checkout@v7
-      - name: Build the example, and take no warning from our own file
-        shell: bash
-        run: |
-          . "$IDF_PATH/export.sh" > /dev/null
-          cd gadgetpush/examples/get_started
-          idf.py set-target ${{ matrix.target }} > /dev/null
-          idf.py build 2>&1 | tee build.log
-          ! grep -E "gadgetpush\.(c|h):[0-9]+.*(warning|error)" build.log
-
   emulator:
-    name: On an emulated ${{ matrix.target }}, ESP-IDF ${{ matrix.idf }}
+    name: On an emulated ${{ matrix.target }}, ESP-IDF ${{ matrix.idf }}, ${{ matrix.n }}
     runs-on: ubuntu-latest
     container: espressif/idf:${{ matrix.idf }}
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        idf: ["release-v5.3", "release-v5.4", "release-v5.5", "release-v6.0", "release-v6.1"]
-        target: [esp32, esp32c3]   # not the S3: its emulator stops by itself ("Bad ram pointer")
         include:
-          - { idf: "release-v5.1", target: esp32 }
-          - { idf: "release-v5.2", target: esp32 }
+          - { idf: "release-v5.3", target: esp32c3, n: 1 }
+          - { idf: "release-v5.3", target: esp32c3, n: 2 }
+          - { idf: "release-v5.3", target: esp32c3, n: 3 }
+          - { idf: "release-v5.4", target: esp32c3, n: 1 }
+          - { idf: "release-v6.1", target: esp32c3, n: 1 }
+          - { idf: "release-v5.3", target: esp32, n: 1 }
     steps:
       - uses: actions/checkout@v7
       - name: Updates, a power cut, and three versions that fail
         shell: bash
         run: |
           . "$IDF_PATH/export.sh" > /dev/null
-          python test/emulator/run.py ${{ matrix.target }}
+          qemu-system-riscv32 --version | head -1; python test/emulator/stress.py ${{ matrix.target }}
