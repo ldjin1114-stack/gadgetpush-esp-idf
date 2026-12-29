@@ -47,12 +47,15 @@ jobs:
       matrix:
         idf: ["release-v5.3", "release-v5.4", "release-v5.5", "release-v6.0", "release-v6.1"]
         target: [esp32, esp32c3]   # not the S3: its emulator stops by itself ("Bad ram pointer")
+        exclude:   # that image has an emulator of 2024 (9.0.0), whose C3 loses its timer now and then and stands still for good:
+                   # after 1, 2 and 19 installations. The one of 5.4 (9.2.2) went through 277 without it
+          - { idf: "release-v5.3", target: esp32c3 }
         include:
           - { idf: "release-v5.1", target: esp32 }
           - { idf: "release-v5.2", target: esp32 }
     steps:
       - uses: actions/checkout@v7
-      - name: Updates, a power cut, and three versions that fail
+      - name: Updates, a power cut, a server that goes quiet, and three versions that fail
         shell: bash
         run: |
           . "$IDF_PATH/export.sh" > /dev/null
