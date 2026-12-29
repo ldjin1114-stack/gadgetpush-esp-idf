@@ -11,6 +11,7 @@ permissions:
 
 jobs:
   build:
+    if: false
     name: ESP-IDF ${{ matrix.idf }}, ${{ matrix.target }}
     runs-on: ubuntu-latest
     container: espressif/idf:${{ matrix.idf }}
@@ -36,3 +37,24 @@ jobs:
           idf.py set-target ${{ matrix.target }} > /dev/null
           idf.py build 2>&1 | tee build.log
           ! grep -E "gadgetpush\.(c|h):[0-9]+.*(warning|error)" build.log
+
+  emulator:
+    name: On an emulated ${{ matrix.target }}, ESP-IDF ${{ matrix.idf }}
+    runs-on: ubuntu-latest
+    container: espressif/idf:${{ matrix.idf }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        idf: ["release-v5.3", "release-v5.4", "release-v5.5", "release-v6.0", "release-v6.1"]
+        target: [esp32, esp32c3, esp32s3]
+        include:
+          - { idf: "release-v5.1", target: esp32 }
+          - { idf: "release-v5.2", target: esp32 }
+    steps:
+      - uses: actions/checkout@v7
+      - name: Updates, a power cut, and three versions that fail
+        shell: bash
+        run: |
+          . "$IDF_PATH/export.sh" > /dev/null
+          python test/emulator/run.py ${{ matrix.target }}

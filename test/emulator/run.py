@@ -1,0 +1,224 @@
+#!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 TniveLab
+# SPDX-License-Identifier: MIT
+"""Runs the component on an emulated board (QEMU), against a stand-in for the server on this computer.
+
+    python run.py esp32        or esp32c3, esp32s3
+
+Needs an ESP-IDF terminal with the emulator: python $IDF_PATH/tools/idf_tools.py install qemu-xtensa qemu-riscv32
+"""
+import json
+import os
+import shutil
+import subprocess
+import sys
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
+
+HERE = Path(__file__).resolve().parent
+BUILD = HERE / "build"
+FLASH = BUILD / "board_flash.bin"
+EFUSE = BUILD / "board_efuse.bin"
+CHIP = sys.argv[1]
+VERSIONS = {"1.0.0": "GOOD", "1.1.0": "GOOD", "1.2.0": "CRASHES", "1.3.0": "LOST", "1.4.0": "UNFIT", "1.5.0": "GOOD"}
+
+images = {}          # version: the .bin file
+asked = []           # what the board said at each check
+offer = None         # the version that the server has for the board
+halfway = None       # an Event: the server stops in the middle of the file, and tells it here
+
+
+def digest(version):
+    return images[version][-32:].hex()   # ESP-IDF appends the SHA-256 of the image
+
+
+class Server(BaseHTTPRequestHandler):
+    def do_GET(self):
+        said = {name: value[0] for name, value in parse_qs(urlsplit(self.path).query).items()}
+        said["sha"] = self.headers.get("x-ESP32-sketch-sha256", "")
+        asked.append(said)
+        reason = ("no_release" if offer is None else "current" if said["sha"] == digest(offer)
+                  else "stuck" if said.get("bad") == digest(offer) else None)
+        if reason:
+            self.send_response(304)
+            self.send_header("x-update-status", reason)
+            self.end_headers()
+            return
+        data = images[offer]
+        self.send_response(200)
+        self.send_header("Content-Type", "application/octet-stream")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        if halfway:
+            self.wfile.write(data[:len(data) // 2])
+            self.wfile.flush()
+            time.sleep(3)   # until the board has written it
+            halfway.set()
+            time.sleep(30)
+            return
+        self.wfile.write(data)
+
+    def log_message(self, *args):
+        pass
+
+
+class Board:
+    """Its flash is a file. So it is still there when the power comes back."""
+
+    def __init__(self, version):
+        flash = bytearray(b"\xff" * (4 << 20))
+        for offset, name in json.loads((BUILD / "flasher_args.json").read_text())["flash_files"].items():
+            data = images[version] if name == "emulator.bin" else (BUILD / name).read_bytes()
+            flash[int(offset, 16):int(offset, 16) + len(data)] = data
+        FLASH.write_bytes(flash)
+        family = "riscv32" if CHIP == "esp32c3" else "xtensa"
+        self.command = [
+            f"qemu-system-{family}", "-M", CHIP, "-display", "none", "-monitor", "none", "-serial", "stdio",
+            "-drive", f"file={FLASH},if=mtd,format=raw",
+            "-global", f"driver=timer.{CHIP}.timg,property=wdt_disable,value=true",
+            "-nic", "user,model=open_eth",
+        ]
+        fuses = efuses()
+        if fuses:
+            EFUSE.write_bytes(fuses)
+            self.command += ["-drive", f"file={EFUSE},if=none,format=raw,id=efuse",
+                             "-global", f"driver=nvram.{CHIP}.efuse,property=drive,value=efuse"]
+        self.lines, self.seen, self.process = [], 0, None
+
+    def on(self):
+        self.process = subprocess.Popen(self.command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                        stderr=subprocess.STDOUT)
+        threading.Thread(target=self._read, args=(self.process,), daemon=True).start()
+
+    def off(self):
+        self.process.kill()
+        self.process.wait()
+        time.sleep(0.5)
+        self.seen = len(self.lines)
+
+    def _read(self, process):
+        for raw in process.stdout:
+            line = raw.decode("utf-8", "replace").rstrip()
+            print("   |", line, flush=True)
+            self.lines.append(line)
+
+    def wait(self, text, seconds):
+        """Waits until the board prints this. Looks only at lines that came after the last one it waited for."""
+        end = time.monotonic() + seconds
+        while time.monotonic() < end:
+            while self.seen < len(self.lines):
+                self.seen += 1
+                if text in self.lines[self.seen - 1]:
+                    return
+            if self.process.poll() is not None:
+                break
+            time.sleep(0.1)
+        raise SystemExit(f"FAILED: the board did not print '{text}' within {seconds} s")
+
+
+def efuses():
+    """The chip revision and the like, as ESP-IDF sets them for its own emulator command. Before 5.3 it had none."""
+    sys.path.insert(0, os.path.join(os.environ["IDF_PATH"], "tools"))
+    try:
+        from idf_py_actions.qemu_ext import QEMU_TARGETS
+    except ImportError:
+        return None
+    return QEMU_TARGETS[CHIP].default_efuse
+
+
+def idf(*arguments):
+    done = subprocess.run(["idf.py", *arguments], cwd=HERE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    if done.returncode:
+        raise SystemExit(done.stdout[-6000:])
+
+
+def expect(what, right):
+    print(("ok      " if right else "FAILED  ") + what, flush=True)
+    if not right:
+        raise SystemExit(f"FAILED: {what}. The board said: {asked[-1] if asked else 'nothing'}")
+
+
+def step(title):
+    print(f"\n== {title}", flush=True)
+
+
+def fails(board, version, how):
+    """Offers a version with a fault to a board that runs 1.1.0, and expects 1.1.0 to be back in the end."""
+    global offer
+    offer = version
+    board.off()
+    board.on()
+    board.wait("BOOT 1.1.0", 60)
+    board.wait(f"BOOT {version}", 180)
+    if how:
+        board.wait(how, 150)
+    board.wait("BOOT 1.1.0", 60)
+    board.wait("no update for this board: stuck", 60)
+    expect(f"{version} is gone, 1.1.0 is back", asked[-1]["ver"] == "1.1.0" and asked[-1]["sha"] == digest("1.1.0"))
+    expect("the board names the version that failed", asked[-1].get("bad") == digest(version))
+
+
+def main():
+    global offer, halfway
+    shutil.rmtree(BUILD, ignore_errors=True)
+    (HERE / "sdkconfig").unlink(missing_ok=True)
+    for version, kind in VERSIONS.items():
+        idf(f"-DIDF_TARGET={CHIP}", f"-DTEST_VERSION={version}", f"-DTEST_KIND={kind}", "build")
+        images[version] = (BUILD / "emulator.bin").read_bytes()
+        print("built", version, kind, len(images[version]), "bytes", flush=True)
+    server = ThreadingHTTPServer(("0.0.0.0", 8070), Server)
+    server.daemon_threads = True
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    board = Board("1.0.0")
+
+    step("The first check, with nothing new on the server")
+    board.on()
+    board.wait("BOOT 1.0.0", 60)
+    board.wait("checked in, nothing new", 60)
+    said = asked[-1]
+    expect("the board says which version and which file it runs", said["ver"] == "1.0.0" and said["sha"] == digest("1.0.0"))
+    expect("and how it is doing", int(said["heap"]) >= int(said["low"]) > 0 and int(said["reset"]) > 0 and "rssi" not in said)
+
+    step("The power goes in the middle of a download")
+    offer, halfway = "1.1.0", threading.Event()
+    board.off()
+    board.on()
+    board.wait("installing a new version", 60)
+    expect("half of the file is there", halfway.wait(120))
+    halfway = None
+    board.off()
+    board.on()
+    board.wait("BOOT 1.0.0", 60)
+
+    step("An update")
+    board.wait("BEFORE INSTALLATION", 60)
+    board.wait("BOOT 1.1.0", 180)
+    board.wait("this version reached the server, keeping it", 60)
+    expect("the server hears of the new version", asked[-1]["ver"] == "1.1.0" and asked[-1]["sha"] == digest("1.1.0"))
+
+    step("A version that crashes")
+    fails(board, "1.2.0", "abort() was called")
+    step("A version that does not reach the server")
+    fails(board, "1.3.0", "did not pass its trial")
+    step("A version that never passes its own test")
+    fails(board, "1.4.0", "did not pass its trial")
+
+    step("After all that, a good version still goes in")
+    offer = "1.5.0"
+    board.off()
+    board.on()
+    board.wait("BOOT 1.5.0", 180)
+    board.wait("this version reached the server, keeping it", 60)
+    board.off()
+    board.on()
+    board.wait("BOOT 1.5.0", 60)
+    board.wait("checked in, nothing new", 60)
+    expect("and stays", asked[-1]["sha"] == digest("1.5.0"))
+    board.off()
+    print(f"\nAll passed on {CHIP}")
+
+
+main()
