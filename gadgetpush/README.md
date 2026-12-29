@@ -121,7 +121,8 @@ Add `CONFIG_BOOTLOADER_SKIP_VALIDATE_IN_DEEP_SLEEP=y` to `sdkconfig.defaults`. A
 - At each check the board sends its MAC address, its version and the checksum of the firmware that runs. That is how the server tells boards apart. The component adds how the board is doing.
 - It works with any default network of `esp_netif`, Wi-Fi or Ethernet. The board's own access point does not count as one.
 - Do your boards ask an address on your own domain? Give the whole address in place of the key: `gadgetpush_start("https://update.example.com/lamp")`. If you want to leave one day, change where it leads. The boards notice nothing.
-- Tried on a real XIAO ESP32C6 with ESP-IDF 6.1.1: an update, a restart in the middle of a download, a version that crashes, one that cannot reach the server, one whose self-test passes late, a board that sleeps, and an address that forwards from somewhere else. On the same board with ESP-IDF 5.5.5: an update. The example also builds for the ESP32-C2, C3, C5 and C61. For the ESP32, S2 and S3 the component was compiled, not run: try one board on your desk first.
+- Tried on a real XIAO ESP32C6 with ESP-IDF 6.1.1: an update, a restart in the middle of a download, a version that crashes, one that cannot reach the server, one whose self-test passes late, a board that sleeps, and an address that forwards from somewhere else. On the same board with ESP-IDF 5.5.5: an update.
+- It needs ESP-IDF 5.1 or newer. [Every change is built](https://github.com/ldjin1114-stack/gadgetpush-esp-idf/actions/workflows/check.yml) for the ESP32, C2, C3, C5, C6, C61, S2 and S3. Except for the ESP32-C6 it has not run on these chips yet, so try one board on your desk first.
 - You can do the same with a file of your own, without this component: [ESP-IDF updates step by step](https://gadgetpush.app/docs/esp-idf).
 
 ## Help
