@@ -31,6 +31,8 @@ Or let your coding tool do it. Paste this line into it, in the folder of your pr
 Follow https://gadgetpush.app/setup.md to add over-the-air updates to this project.
 ```
 
+Before it writes code for your board, it asks which board you have and what is connected to which pin. A photo of the wiring helps, if your tool can read pictures.
+
 **[How to start, all settings, boards that sleep](gadgetpush/README.md)** · [The example](gadgetpush/examples/get_started) · [Changes](gadgetpush/CHANGELOG.md)
 
 The same for [Arduino](https://github.com/ldjin1114-stack/gadgetpush-arduino) and [MicroPython](https://github.com/ldjin1114-stack/gadgetpush-micropython).
