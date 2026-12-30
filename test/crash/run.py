@@ -82,7 +82,7 @@ def said_by_the_makers(text, kind):
 
 
 flash = image()
-for kind in range(1, 17):
+for kind in range(1, 22):
     text = crash(flash, kind)
     (OUT / f"{kind}.txt").write_text(text)
     (OUT / f"{kind}.ref").write_text(said_by_the_makers(text, kind))
