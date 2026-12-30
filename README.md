@@ -31,7 +31,7 @@ Or let your coding tool do it. Paste this line into it, in the folder of your pr
 Follow https://gadgetpush.app/setup.md to add over-the-air updates to this project.
 ```
 
-Before it writes code for your board, it asks which board you have and what is connected to which pin. A photo of the wiring helps, if your tool can read pictures.
+Before it writes code for your board, it asks which board you have and what is connected to which pin. A photo of the wiring helps, if your tool can read pictures. The answer stays in your GadgetPush project, so you give it once. Not sure which GPIO is D3 or SDA on your board? [Look it up](https://gadgetpush.app/guides/esp32-board-pins?utm_source=github&utm_medium=readme&utm_campaign=esp-idf), no account needed.
 
 **[How to start, all settings, boards that sleep](gadgetpush/README.md)** · [The example](gadgetpush/examples/get_started) · [Changes](gadgetpush/CHANGELOG.md)
 
