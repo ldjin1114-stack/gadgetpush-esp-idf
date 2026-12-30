@@ -25,6 +25,8 @@ void app_main(void)
 
 When a board goes offline, a message comes to your phone or computer, on the free plan too. It is sent when the board has missed two checks in a row: with `.every_minutes = 10` that is within half an hour. Give the board a name, and the message says `Cafe sign` in place of a MAC address.
 
+A board that crashes? Paste the `Guru Meditation Error` into the [crash decoder](https://gadgetpush.app/guides/esp32-crash-decoder?utm_source=github&utm_medium=readme&utm_campaign=esp-idf) and read what went wrong. With the `.elf` from your `build` folder it shows the line too, also for the RISC-V chips that print no backtrace. No account, and nothing leaves your browser.
+
 Want to see an update arrive first? Plug a board into your computer and open [gadgetpush.app/try](https://gadgetpush.app/try?utm_source=github&utm_medium=readme&utm_campaign=esp-idf) in Chrome or Edge. The page puts a small starter on it over USB and sends a new version over Wi-Fi, in about two minutes and without an account. It replaces the firmware that is on the board.
 
 Or let your coding tool do it. Paste this line into it, in the folder of your project:
