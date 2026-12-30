@@ -1,0 +1,72 @@
+name: Crash samples
+on:
+  push:
+    branches: [crash-samples]
+
+permissions:
+  contents: read
+
+jobs:
+  idf:
+    name: ESP-IDF ${{ matrix.idf }}, ${{ matrix.target }}${{ matrix.eh }}
+    runs-on: ubuntu-latest
+    container: espressif/idf:${{ matrix.idf }}
+    timeout-minutes: 40
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        idf: ["release-v5.5", "release-v6.1"]
+        target: [esp32, esp32c3]
+        eh: [""]
+        include:
+          - { idf: "release-v5.5", target: esp32c3, eh: "-eh" }
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build it and let it crash
+        shell: bash
+        run: |
+          . "$IDF_PATH/export.sh" > /dev/null
+          cd test/crash
+          if [ -n "${{ matrix.eh }}" ]; then echo "CONFIG_ESP_SYSTEM_USE_EH_FRAME=y" >> sdkconfig.defaults; fi
+          idf.py set-target ${{ matrix.target }} > /dev/null
+          idf.py build > build.log 2>&1 || { tail -40 build.log; exit 1; }
+          python run.py ${{ matrix.target }} build ${{ matrix.idf }}-${{ matrix.target }}${{ matrix.eh }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ${{ matrix.idf }}-${{ matrix.target }}${{ matrix.eh }}
+          path: test/crash/out
+
+  arduino:
+    name: Arduino core ${{ matrix.core }}, ${{ matrix.target }}
+    runs-on: ubuntu-latest
+    container: espressif/idf:release-v5.5
+    timeout-minutes: 45
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        core: ["3.3.12", "2.0.17"]
+        target: [esp32, esp32c3]
+    env:
+      INDEX: https://espressif.github.io/arduino-esp32/package_esp32_index.json
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build it and let it crash
+        shell: bash
+        run: |
+          curl -fsSL https://raw.githubusercontent.com/arduino/arduino-cli/master/install.sh | BINDIR=/usr/local/bin sh > /dev/null
+          arduino-cli core update-index --additional-urls "$INDEX" > /dev/null
+          arduino-cli core install esp32:esp32@${{ matrix.core }} --additional-urls "$INDEX" > install.log 2>&1 || { tail -20 install.log; exit 1; }
+          pip3 install pyserial > /dev/null 2>&1 || true
+          cd test/crash
+          arduino-cli compile --additional-urls "$INDEX" --fqbn esp32:esp32:${{ matrix.target }}:FlashMode=dio --output-dir built arduino/crash > build.log 2>&1 || { tail -40 build.log; exit 1; }
+          ls -la built
+          . "$IDF_PATH/export.sh" > /dev/null
+          python run.py ${{ matrix.target }} built arduino-${{ matrix.core }}-${{ matrix.target }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: arduino-${{ matrix.core }}-${{ matrix.target }}
+          path: test/crash/out

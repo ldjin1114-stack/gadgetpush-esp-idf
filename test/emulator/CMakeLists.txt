@@ -1,5 +1,0 @@
-cmake_minimum_required(VERSION 3.16)
-set(EXTRA_COMPONENT_DIRS ../../gadgetpush)
-set(PROJECT_VER "${TEST_VERSION}")
-include($ENV{IDF_PATH}/tools/cmake/project.cmake)
-project(emulator)
