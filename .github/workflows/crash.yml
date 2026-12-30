@@ -59,7 +59,7 @@ jobs:
           curl -fsSL https://raw.githubusercontent.com/arduino/arduino-cli/master/install.sh | BINDIR=/usr/local/bin sh > /dev/null
           arduino-cli core update-index --additional-urls "$INDEX" > /dev/null
           arduino-cli core install esp32:esp32@${{ matrix.core }} --additional-urls "$INDEX" > install.log 2>&1 || { tail -20 install.log; exit 1; }
-          pip3 install pyserial > /dev/null 2>&1 || true
+          /usr/bin/env python3 -m pip install --break-system-packages pyserial > pip.log 2>&1 || { apt-get update > /dev/null; apt-get install -y python3-serial > pip.log 2>&1; } || tail -5 pip.log
           cd test/crash
           arduino-cli compile --additional-urls "$INDEX" --fqbn esp32:esp32:${{ matrix.target }}:FlashMode=dio --output-dir built arduino/crash > build.log 2>&1 || { tail -40 build.log; exit 1; }
           ls -la built
@@ -69,4 +69,36 @@ jobs:
         if: always()
         with:
           name: arduino-${{ matrix.core }}-${{ matrix.target }}
+          path: test/crash/out
+  esp8266:
+    name: ESP8266 core ${{ matrix.core }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        core: ["3.1.2", "2.7.4"]
+    env:
+      INDEX: https://arduino.esp8266.com/stable/package_esp8266com_index.json
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build it and note what the tools of the core say about its addresses
+        shell: bash
+        run: |
+          curl -fsSL https://raw.githubusercontent.com/arduino/arduino-cli/master/install.sh | sudo BINDIR=/usr/local/bin sh > /dev/null
+          arduino-cli core update-index --additional-urls "$INDEX" > /dev/null
+          arduino-cli core install esp8266:esp8266@${{ matrix.core }} --additional-urls "$INDEX" > install.log 2>&1 || { tail -20 install.log; exit 1; }
+          cd test/crash && mkdir -p out/esp8266-${{ matrix.core }}
+          arduino-cli compile --additional-urls "$INDEX" --fqbn esp8266:esp8266:d1_mini --output-dir built arduino/crash8266 > build.log 2>&1 || { tail -40 build.log; exit 1; }
+          O=out/esp8266-${{ matrix.core }}; cp built/*.elf $O/app.elf
+          T=$(dirname "$(find ~/.arduino15 -name xtensa-lx106-elf-addr2line | head -1)")
+          "$T/xtensa-lx106-elf-objdump" -d $O/app.elf | grep -A1 -E "\scallx?0\s" | grep -E "^40[0-9a-f]+:" | grep -v -E "\scallx?0\s" | cut -d: -f1 > $O/returns.txt || true
+          "$T/xtensa-lx106-elf-nm" -C -l -S $O/app.elf | grep -i -E "nullWrite|nullRead|setup|loop|deeper|Sensor" > $O/names.txt || true
+          "$T/xtensa-lx106-elf-objdump" -d -l --no-show-raw-insn $O/app.elf | grep -E -A60 "<_Z(9|8|L9|L8)(nullWrite|nullRead)v>:" | head -200 > $O/dis.txt || true
+          wc -l $O/*.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: esp8266-${{ matrix.core }}
           path: test/crash/out
