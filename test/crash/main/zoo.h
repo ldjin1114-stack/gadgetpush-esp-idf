@@ -13,11 +13,11 @@
 
 #define KEEP __attribute__((noinline))
 
-static Sensor thermometer;
-static Reading *history;              // nobody ever sets it
-static void (*onButton)(int);         // nor this one
-static SemaphoreHandle_t lock;        // nor this one
-static volatile int zero = 0;
+Sensor thermometer;                    // nobody ever calls its begin()
+Reading *history;                      // nobody ever sets it
+void (*onButton)(int);                 // nor this one
+SemaphoreHandle_t lock;                // nor this one
+volatile int zero = 0;
 
 KEEP static void saveReading(int value) {
   history->taken = value;   // here: null_write
@@ -59,6 +59,7 @@ KEEP static void setBrightness(int percent) {
 
 KEEP static int countDown(int n) {
   volatile char text[200];
+  if (n == zero) return 0;
   text[n % 200] = (char)n;
   return countDown(n + 1) + text[(n + 7) % 200];   // from: stack
 }
