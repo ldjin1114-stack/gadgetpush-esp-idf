@@ -65,6 +65,8 @@ jobs:
           ls -la built
           . "$IDF_PATH/export.sh" > /dev/null
           python run.py ${{ matrix.target }} built arduino-${{ matrix.core }}-${{ matrix.target }}
+          arduino-cli compile --additional-urls "$INDEX" --fqbn esp32:esp32:${{ matrix.target }}:FlashMode=dio --output-dir green arduino/greenhouse > green.log 2>&1 || { tail -40 green.log; exit 1; }
+          python run.py ${{ matrix.target }} green greenhouse-${{ matrix.core }}-${{ matrix.target }} 1
       - uses: actions/upload-artifact@v4
         if: always()
         with:

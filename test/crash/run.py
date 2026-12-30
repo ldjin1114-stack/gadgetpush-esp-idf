@@ -15,6 +15,7 @@ CHIP, BUILD, NAME = sys.argv[1], pathlib.Path(sys.argv[2]), sys.argv[3]
 RISCV = CHIP == "esp32c3"
 OUT = pathlib.Path("out") / NAME
 OUT.mkdir(parents=True, exist_ok=True)
+INO = next((x.name[:-4] for x in BUILD.glob("*.ino.elf")), "")
 FLASH, EFUSE = OUT / "flash.bin", OUT / "efuse.bin"
 sys.path.insert(0, os.path.join(os.environ["IDF_PATH"], "tools"))
 from idf_py_actions.qemu_ext import QEMU_TARGETS  # noqa: E402
@@ -26,8 +27,8 @@ def image():
         files = json.loads((BUILD / "flasher_args.json").read_text())["flash_files"]
         shutil.copy(BUILD / "crash.elf", OUT / "app.elf")
     else:
-        files = {"0x0" if RISCV else "0x1000": "crash.ino.bootloader.bin", "0x8000": "crash.ino.partitions.bin", "0x10000": "crash.ino.bin"}
-        shutil.copy(BUILD / "crash.ino.elf", OUT / "app.elf")
+        files = {"0x0" if RISCV else "0x1000": f"{INO}.bootloader.bin", "0x8000": f"{INO}.partitions.bin", "0x10000": f"{INO}.bin"}
+        shutil.copy(BUILD / f"{INO}.elf", OUT / "app.elf")
     for offset, name in files.items():
         data = (BUILD / name).read_bytes()
         flash[int(offset, 16):int(offset, 16) + len(data)] = data
@@ -82,7 +83,7 @@ def said_by_the_makers(text, kind):
 
 
 flash = image()
-for kind in range(1, 22):
+for kind in [int(x) for x in sys.argv[4:]] or range(1, 22):
     text = crash(flash, kind)
     (OUT / f"{kind}.txt").write_text(text)
     (OUT / f"{kind}.ref").write_text(said_by_the_makers(text, kind))
