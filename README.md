@@ -27,6 +27,8 @@ When a board goes offline, a message comes to your phone or computer, on the fre
 
 A board that crashes? Paste the `Guru Meditation Error` into the [crash decoder](https://gadgetpush.app/guides/esp32-crash-decoder?utm_source=github&utm_medium=readme&utm_campaign=esp-idf) and read what went wrong. With the `.elf` from your `build` folder it shows the line too, also for the RISC-V chips that print no backtrace. No account, and nothing leaves your browser.
 
+A board that restarts before it prints anything of yours? The [boot log page](https://gadgetpush.app/guides/esp32-boot-log?utm_source=github&utm_medium=readme&utm_campaign=esp-idf) reads the line that the chip itself prints, such as `rst:0x10 (RTCWDT_RTC_RESET),boot:0x13`, and says what to look at.
+
 Want to see an update arrive first? Plug a board into your computer and open [gadgetpush.app/try](https://gadgetpush.app/try?utm_source=github&utm_medium=readme&utm_campaign=esp-idf) in Chrome or Edge. The page puts a small starter on it over USB and sends a new version over Wi-Fi, in about two minutes and without an account. It replaces the firmware that is on the board.
 
 Or let your coding tool do it. Paste this line into it, in the folder of your project:
