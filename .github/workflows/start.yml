@@ -1,0 +1,62 @@
+name: Start line
+on:
+  push:
+    branches: [start-line]
+
+permissions:
+  contents: read
+
+jobs:
+  rom:
+    name: What the ROM of every chip prints
+    runs-on: ubuntu-latest
+    container: espressif/idf:release-v6.1
+    timeout-minutes: 20
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v7
+      - shell: bash
+        run: |
+          . "$IDF_PATH/export.sh" > /dev/null
+          ls -d /opt/esp/tools/esp-rom-elfs/*
+          python test/start/rom.py out /opt/esp/tools/esp-rom-elfs/*/*.elf
+          mkdir -p out/src
+          for c in "$IDF_PATH"/components/esp_system/port/soc/*/reset_reason.c; do cp "$c" "out/src/reset_reason_$(basename "$(dirname "$c")").c"; done
+          for c in "$IDF_PATH"/components/esp_rom/*/include/*/rom/rtc.h; do cp "$c" "out/src/rtc_$(basename "$(dirname "$(dirname "$c")")").h"; done
+          (cd "$IDF_PATH" && git describe --tags --always) > out/src/version.txt 2>&1 || cat "$IDF_PATH/version.txt" > out/src/version.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: rom, path: out }
+
+  sketch:
+    name: The sketch, ${{ matrix.target }}
+    runs-on: ubuntu-latest
+    container: espressif/idf:release-v5.5
+    timeout-minutes: 45
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [esp32, esp32c3]
+    env:
+      INDEX: https://espressif.github.io/arduino-esp32/package_esp32_index.json
+    steps:
+      - uses: actions/checkout@v7
+      - shell: bash
+        run: |
+          curl -fsSL https://raw.githubusercontent.com/arduino/arduino-cli/master/install.sh | BINDIR=/usr/local/bin sh > /dev/null
+          arduino-cli core update-index --additional-urls "$INDEX" > /dev/null
+          /usr/bin/env python3 -m pip install --break-system-packages pyserial > pip.log 2>&1 || { apt-get update > /dev/null; apt-get install -y python3-serial > pip.log 2>&1; } || tail -5 pip.log
+          cd test/start
+          mkdir -p out
+          for core in 3.3.12 2.0.17; do
+            arduino-cli core install esp32:esp32@$core --additional-urls "$INDEX" > install.log 2>&1 || { tail -20 install.log; exit 1; }
+            for s in reason tour; do
+              arduino-cli compile --additional-urls "$INDEX" --fqbn esp32:esp32:${{ matrix.target }}:FlashMode=dio --output-dir built/$core/$s $s > build.log 2>&1 || { tail -40 build.log; exit 1; }
+              grep -E "Sketch uses" build.log
+            done
+            (. "$IDF_PATH/export.sh" > /dev/null; for s in reason tour; do python run.py ${{ matrix.target }} built/$core/$s $s out/${{ matrix.target }}-$core-$s.txt; done)
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "sketch-${{ matrix.target }}", path: test/start/out }
